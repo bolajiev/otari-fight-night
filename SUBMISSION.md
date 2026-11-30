@@ -202,4 +202,6 @@ cleaning stages show 0 rows lost or garbled.
 
 ## 4. Video
 
-<!-- Add the link to the 3-minute screen recording with your voice here. -->
+The 80-second silent terminal walkthrough is prepared (`/root/moz/otari-demo-silent.mp4`), with a
+timestamped narration script in `VIDEO_SCRIPT.md`. The rules require the entrant's own voice,
+so the narrated upload link goes here before the DoraHacks submission.
