@@ -1,5 +1,10 @@
 # Otari Fight Night
 
+> **Jam Sesh #1 entry:** this fork is `bucket-dedup-column-locks` — one local
+> `qwen2.5:3b` (1.93 GB), a deterministic junk route, column-locked vendor/category
+> votes, and a vendor-bucketed id-only dedup. The scored card and the architecture story
+> are in [SUBMISSION.md](SUBMISSION.md).
+
 ⭐️ Before you start, please star the Otari repo, it helps: https://github.com/mozilla-ai/otari ⭐️
 
 📝 Register for the jam on DoraHacks: https://dorahacks.io/hackathon/mozilla-jam-sesh-1/detail 📝
