@@ -1,35 +1,139 @@
-# Your team. This is the file you edit.
+# Team: deterministic junk isolation, column-locked lookups, vendor-bucket dedup.
 #
-# Rows flow through the stages in order. Four stage types:
-#   map     one model, rows in batches of `batch`, with `prompt` as its instructions.
-#           A model may add keys (like a tag) or mark a row "drop": true.
-#   route   split rows by the value of a column (`by`) and send each group to the stage
-#           named in `to`. "*" catches the rest; without "*", unmatched rows pass through
-#           untouched (cheap: rows tagged ok skip every model). Targets run only on their group.
-#   vote    several `models` answer for one `column`; the majority wins, ties go to the first.
-#   verify  one model re-checks rows against the clean sample; `retry` re-sends rows it flags.
-#
-# Any Ollama model name works (it is pulled if missing). A model written as
-# otari-ai:<vendor>/<model> (for example otari-ai:openai/gpt-oss-120b) goes to otari.ai through the same gateway, costs money, and
-# the fight card marks those rows as not processed locally.
-#
-# Prompts are markdown files; {sample} inside one is replaced by 20 clean reference rows.
-# The referee reads the last JSON array in each reply. Ids are never the model's to change.
+# Junk rows are isolated by plain code (route on an empty id) and dropped by a one-job
+# stage. Core formatting is one date/amount/note pass; vendor and category are separate
+# column-locked votes, so the category stage reads a canonical vendor and cannot damage
+# any other cell. Dedup is last: duplicates share a canonical vendor, so routing by
+# vendor co-locates every duplicate pair in a small bucket even though the file is
+# shuffled.
+name: bucket-dedup-column-locks
 
-name: small-batches
-# The stock team with one change: batches of 5 instead of 10. On the reference machine that
-# alone took the cleaner from 21 lost rows to 0. Start here, then try a second model, a route,
-# a vote on the category column, or your own prompts. See teams/triage-and-route.yml for an
-# architecture that lost, and why.
 stages:
-  - name: clean
+  # Empty id = junk. Plain code sends those rows to a stage whose only job is to mark
+  # them "drop"; every real row skips that stage.
+  - name: route_junk
+    type: route
+    by: id
+    to:
+      "": drop_junk
+
+  - name: drop_junk
     type: map
     model: qwen2.5:3b
-    batch: 5
-    prompt: prompts/clean.md
+    batch: 50
+    prompt: prompts/drop_junk.md
 
-  - name: check
-    type: verify
+  # Date, amount, and note in one pass. The prompt explicitly forbids drop, keeps the
+  # vendor and category untouched, and gives the day-first date rule with varied months
+  # so the model cannot default to 03. Batch 4 is small enough that the 3B does not mix
+  # values between rows.
+  - name: clean_core
+    type: map
     model: qwen2.5:3b
+    batch: 4
+    prompt: prompts/clean_core.md
+
+  # Vendor only, against the closed list of 31 names.
+  - name: fix_vendor
+    type: vote
+    column: vendor
+    models: [qwen2.5:3b]
     batch: 5
-    prompt: prompts/check.md
+    prompt: prompts/vendor.md
+
+  # Category only, a deterministic vendor -> category lookup. Runs after the vendor
+  # stage, so the lookup sees the canonical name.
+  - name: fix_category
+    type: vote
+    column: category
+    models: [qwen2.5:3b]
+    batch: 4
+    prompt: prompts/category.md
+
+  # Duplicates share the canonical vendor, so this route co-locates every pair. It uses
+  # the vendor column rather than category: the vendor stage is a closed-list match,
+  # so a single bad category guess cannot dump half the file into one bucket.
+  - name: route_by_vendor
+    type: route
+    by: vendor
+    to:
+      "Whole Harvest Market": dedup_groceries
+      "Corner Grocer": dedup_groceries
+      "Fresh Fields": dedup_groceries
+      "Daily Pantry": dedup_groceries
+      "Blue Fork Bistro": dedup_dining
+      "Taco Lane": dedup_dining
+      "Noodle House": dedup_dining
+      "Sunrise Diner": dedup_dining
+      "Metro Transit": dedup_transport
+      "City Cab Co": dedup_transport
+      "Rapid Rail": dedup_transport
+      "Blue Line Scooters": dedup_transport
+      "Northside Power": dedup_utilities
+      "Clearwater Utility": dedup_utilities
+      "Fiber Net": dedup_utilities
+      "Metro Gas": dedup_utilities
+      "Maple Court Apartments": dedup_rent
+      "Riverside Lofts": dedup_rent
+      "Oak Street Property": dedup_rent
+      "Starlight Cinema": dedup_entertainment
+      "Vinyl Vault": dedup_entertainment
+      "Game Den": dedup_entertainment
+      "Riverside Theater": dedup_entertainment
+      "Greenleaf Pharmacy": dedup_health
+      "Summit Dental": dedup_health
+      "Wellness Clinic": dedup_health
+      "Clear Vision Optics": dedup_health
+      "Paper Trail Supply": dedup_office
+      "Desk Depot": dedup_office
+      "Print Hub": dedup_office
+      "Cable Depot": dedup_office
+      "*": dedup_other
+
+  # Each bucket is small (~5-15 rows), so the model only has to count ids in a short
+  # list. The stage returns only duplicated ids with "drop": true.
+  - name: dedup_groceries
+    type: map
+    model: qwen2.5:3b
+    batch: 50
+    prompt: prompts/dedup.md
+  - name: dedup_dining
+    type: map
+    model: qwen2.5:3b
+    batch: 50
+    prompt: prompts/dedup.md
+  - name: dedup_transport
+    type: map
+    model: qwen2.5:3b
+    batch: 50
+    prompt: prompts/dedup.md
+  - name: dedup_utilities
+    type: map
+    model: qwen2.5:3b
+    batch: 50
+    prompt: prompts/dedup.md
+  - name: dedup_rent
+    type: map
+    model: qwen2.5:3b
+    batch: 50
+    prompt: prompts/dedup.md
+  - name: dedup_entertainment
+    type: map
+    model: qwen2.5:3b
+    batch: 50
+    prompt: prompts/dedup.md
+  - name: dedup_health
+    type: map
+    model: qwen2.5:3b
+    batch: 50
+    prompt: prompts/dedup.md
+  - name: dedup_office
+    type: map
+    model: qwen2.5:3b
+    batch: 50
+    prompt: prompts/dedup.md
+  - name: dedup_other
+    type: map
+    model: qwen2.5:3b
+    batch: 10
+    prompt: prompts/dedup.md
