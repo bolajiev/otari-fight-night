@@ -107,6 +107,24 @@ These shares measure cost, not quality: to see whether a stage earns its place, 
 `TEAM=team.yml SEED=12345 PRESET=medium ROWS=50 make fight`. Messy file sha256 `4dfac1d1a095`. Team file sha256 `63a24650cce2`, stock `13571dac3037`.
 ```
 
+### Second seed (20261120)
+
+| Metric | Stock | Team |
+|---|---:|---:|
+| Net repair | 46.6% | **84.1%** (+37.5) |
+| Problems fixed | 48/88 | 75/88 |
+| Clean cells broken | 7 | 1 |
+| Duplicates kept | 0 | 1 |
+| Junk kept | 1 | 0 |
+| Requests | 14 | 51 |
+| Model weights | 1.93 GB | 1.93 GB |
+| Net repair per GB | 24.1 | 43.6 |
+| Requests served locally | 100% | 100% |
+
+The delta holds positive on the second seed. One 4-row `clean_core` request hit an HTTP 500
+from Ollama (surfaced by Otari as a 502) and those four rows were left as-is; the primary card
+above is the scored run. `check-card` also passes on this second card.
+
 ## 2. Team
 
 `bucket-dedup-column-locks` is one local `qwen2.5:3b` (1.93 GB), the same model the stock team
